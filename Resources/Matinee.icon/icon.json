@@ -1,0 +1,5 @@
+{ "fill": { "solid": "extended-srgb:0.45,0.02,0.04,1.0" },
+  "groups": [
+    { "name": "Play", "layers": [ { "image-name": "play.png", "name": "play", "glass": true } ], "shadow": { "kind": "neutral", "opacity": 0.6 }, "specular": true, "translucency": { "enabled": false, "value": 0.4 } },
+    { "name": "Curtain", "layers": [ { "image-name": "curtain.png", "name": "curtain", "glass": false } ], "shadow": { "kind": "none", "opacity": 0 }, "specular": false, "translucency": { "enabled": false, "value": 0.5 } } ],
+  "supported-platforms": { "squares": ["macOS"] } }
