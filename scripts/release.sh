@@ -19,8 +19,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 stop() { if [ -n "${CI:-}" ]; then echo "::error::$1"; else echo "error: $1" >&2; fi; exit 1; }
 
-# Not for the programs that build: only for the one that talks to Apple.
-export -n NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER
+# Not for the programs that build: only for the ones that talk to Apple and to the releases page.
+export -n NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER GH_TOKEN
+hub() { if [ -n "${GH_TOKEN:-}" ]; then GH_TOKEN="$GH_TOKEN" gh "$@"; else gh "$@"; fi; }
 VERSION="${1:-}" MODE="${2:-}"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "Give a version like 1.2.3."
 case "$MODE" in ""|--publish|--trial) ;; *) stop "I do not know $MODE." ;; esac
@@ -32,11 +33,12 @@ if [ "$MODE" = "--publish" ]; then
   [ -z "$(git status --porcelain)" ] || stop "There are changes that are not committed."
   [ "$(git rev-parse HEAD)" = "$(git rev-parse -q --verify "refs/tags/v$VERSION^{commit}" || true)" ] || stop "This is not what the tag v$VERSION names."
   [ -n "$(git ls-remote origin "refs/tags/v$VERSION")" ] || stop "The tag v$VERSION is not on GitHub yet."
+  { git fetch -q origin main && git merge-base --is-ancestor HEAD FETCH_HEAD; } || stop "What the tag names is not in main."
   [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)" = "$VERSION" ] || stop "Resources/Info.plist does not say $VERSION."
   [ -s "$NOTES" ] || stop "$NOTES is missing. Matinee shows it to people as what is new."
   # Leaves a loose word there that belongs to nothing: the only way to know that this login may write.
-  gh api "repos/$PLACE/git/blobs" -f content=check --silent 2>/dev/null || stop "$PLACE is not there, or this login may not write to it."
-  if gh release view "v$VERSION" -R "$PLACE" >/dev/null 2>&1; then stop "$VERSION is already out."; fi
+  hub api "repos/$PLACE/git/blobs" -f content=check --silent 2>/dev/null || stop "$PLACE is not there, or this login may not write to it."
+  if hub release view "v$VERSION" -R "$PLACE" >/dev/null 2>&1; then stop "$VERSION is already out."; fi
 fi
 
 WORK="$(mktemp -d)"
@@ -102,6 +104,6 @@ done
 
 if [ "$MODE" = "--publish" ]; then
   # GitHub keeps it hidden until all files are there, so no Matinee sees half a release.
-  gh release create "v$VERSION" dist/* -R "$PLACE" --title "Matinee $VERSION" --notes-file "$NOTES"
+  hub release create "v$VERSION" dist/* -R "$PLACE" --title "Matinee $VERSION" --notes-file "$NOTES"
 fi
 echo "Matinee $VERSION is $([ "$MODE" = "--publish" ] && echo out || echo in dist)."

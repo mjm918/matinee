@@ -34,11 +34,12 @@ jobs:
       - name: Tests
         run: swift test
 
-      # From here on the keys are in reach, so no test runs after this.
+      # From here on the keys are in reach, so no test runs after this. They are only given for a tag or for main,
+      # and the one that publishes only for a tag.
       - name: Certificate
         env:
-          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-          PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          CERTIFICATE: ${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && secrets.MACOS_CERTIFICATE || '' }}
+          PASSWORD: ${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
         run: |
           if [ -z "$CERTIFICATE" ]; then
             if [ "$GITHUB_REF_TYPE" = tag ]; then echo "::error::The certificate is not set. Run scripts/setup-release.sh once."; exit 1; fi
@@ -65,10 +66,10 @@ jobs:
 
       - name: Build, sign, let Apple check, publish
         env:
-          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
-          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
-          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          NOTARY_KEY: ${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && secrets.APPLE_NOTARY_KEY || '' }}
+          NOTARY_KEY_ID: ${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && secrets.APPLE_NOTARY_KEY_ID || '' }}
+          NOTARY_ISSUER: ${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && secrets.APPLE_NOTARY_ISSUER || '' }}
+          GH_TOKEN: ${{ github.ref_type == 'tag' && secrets.RELEASES_TOKEN || '' }}
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}" MODE=--publish; else version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"; fi
           scripts/release.sh "$version" ${MODE:+"$MODE"}
