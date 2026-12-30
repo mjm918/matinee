@@ -313,6 +313,8 @@ private struct Part: @unchecked Sendable {
         }
         var t = k.thing
         t.box = film(f)
+        // What it is called now, not what it was called when it was last looked at. What cannot be read any more is gone.
+        if !t.isWords { guard let now = facts(k.part) else { return nil }; t.facts = now }
         return t
     }
 
@@ -321,10 +323,13 @@ private struct Part: @unchecked Sendable {
     private func facts(_ part: Part) -> ElementFacts? {
         let ax = part.text("AXRole"), sub = part.text("AXSubrole")
         guard let role = Self.role(ax, sub) else { return nil }
-        var name = part.text("AXTitle")
-        for a in ["AXDescription", "AXPlaceholderValue", "AXHelp"] where name.isEmpty { name = part.text(a) }
-        if name.isEmpty, !role.contains("field") { name = Self.words(in: part) }
         let field = role.contains("field")
+        var name = part.text("AXTitle")
+        if name.isEmpty { name = part.text("AXDescription") }
+        if name.isEmpty, let label = part.part("AXTitleUIElement") { name = label.text("AXValue") }
+        if name.isEmpty { name = part.text("AXPlaceholderValue") }
+        if name.isEmpty, !field { name = Self.words(in: part) }
+        if name.isEmpty { name = part.text("AXHelp") }
         return ElementFacts(role: role, name: String(name.prefix(90)), tag: field ? "input" : role == "link" ? "a" : "button", type: sub == "AXSecureTextField" ? "password" : "", formIsSearch: role == "search field", editable: field,
                             hint: field ? [name, part.text("AXPlaceholderValue"), part.text("AXIdentifier"), part.text("AXHelp")].joined(separator: " ") : "", beside: field ? buttons(beside: part, named: name) : "")
     }
@@ -341,10 +346,18 @@ private struct Part: @unchecked Sendable {
         return false
     }
 
-    func at(_ p: CGPoint, meant ref: String?) async -> (facts: ElementFacts, same: Bool)? {
+    /// Typed words can become commands for this Mac here.
+    var runsCommands: Bool { PrivateApps.runsCommands(app?.bundleIdentifier ?? Bundle(url: url)?.bundleIdentifier ?? "") }
+
+    func at(_ p: CGPoint, meant ref: String?) async throws -> (facts: ElementFacts, same: Bool)? {
         let meant = ref.flatMap { known[$0] }
-        // Pressed by its own action, or given the keyboard directly: the place does not matter.
-        if let meant, meant.thing.role.contains("field") ? meant.part.can("AXFocused") : meant.part.actions.contains("AXPress") { return nil }
+        // Pressed by its own action, or given the keyboard directly: the place does not matter, but what it is called by now does.
+        if let meant, meant.thing.role.contains("field") ? meant.part.can("AXFocused") : meant.part.actions.contains("AXPress") {
+            guard let now = facts(meant.part) else { throw StageError("“\(meant.thing.name)” cannot be read any more, so it is not pressed. Use look_around.") }
+            // A field only gets the keyboard. Nothing is pressed.
+            if meant.thing.role.contains("field"), now.takesText || now.isSecretField { return nil }
+            return (now, true)
+        }
         guard var part = root?.under(screen(p)) else { return nil }
         var found: ElementFacts?, same = meant == nil
         for _ in 0..<8 {
@@ -381,8 +394,8 @@ private struct Part: @unchecked Sendable {
     }
 
     func risk(of key: Keys.Stroke) -> Risk {
-        if key.text == "\r" {
-            if let id = app?.bundleIdentifier, PrivateApps.runsCommands(id) { return .needsUser("This runs a command on this Mac.") }
+        if runsCommands, RiskRules.runs(key: key.text, control: key.flags.contains(.control), command: key.flags.contains(.command)) { return .needsUser("This can run a command on this Mac.") }
+        if RiskRules.isEnter(key.text, control: key.flags.contains(.control)) {
             // Enter presses the window's main button, wherever the keyboard is.
             let front = window?.parts("AXSheets").first ?? window
             if let main = front?.part("AXDefaultButton") { return RiskRules.assess(.click, on: ElementFacts(name: main.text("AXTitle"), tag: "button")) }
@@ -393,7 +406,10 @@ private struct Part: @unchecked Sendable {
             var line = menu.parts("AXChildren"), n = 0
             while !line.isEmpty, n < 160 {
                 let item = line.removeFirst(); n += 1
-                if item.text("AXMenuItemCmdChar").lowercased() == key.text.lowercased(), (item.value("AXMenuItemCmdModifiers") as? NSNumber)?.intValue ?? 0 == want { return RiskRules.menu(item.text("AXTitle")) }
+                if item.text("AXMenuItemCmdChar").lowercased() == key.text.lowercased(), (item.value("AXMenuItemCmdModifiers") as? NSNumber)?.intValue ?? 0 == want {
+                    let name = item.text("AXTitle")
+                    return runsCommands && RiskRules.runs(name) ? .needsUser("This can run a command on this Mac.") : RiskRules.menu(name)
+                }
                 line += item.parts("AXChildren")
             }
         }

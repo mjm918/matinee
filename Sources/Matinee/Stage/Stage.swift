@@ -70,8 +70,9 @@ struct StageError: LocalizedError {
     func look() async throws -> Seen
     /// Where a thing is now, scrolled to if it can be. Nil: it is gone.
     func find(_ ref: String) async throws -> Thing?
-    /// What a press at this place would really hit. Nil: a thing that is pressed by itself, not by place.
-    func at(_ p: CGPoint, meant ref: String?) async -> (facts: ElementFacts, same: Bool)?
+    /// What a press at this place would really hit, read anew. Nil: a field that only gets the keyboard, or nothing at all is there.
+    /// Throws when it cannot be read: then nothing is pressed.
+    func at(_ p: CGPoint, meant ref: String?) async throws -> (facts: ElementFacts, same: Bool)?
     /// What has the keyboard.
     func holder() async -> ElementFacts?
     /// What a key does that is not seen on what has the keyboard: a menu's shortcut, a window's main button.

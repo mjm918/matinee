@@ -43,7 +43,7 @@ enum Lab {
             let s = Studio.shared, start = Date()
             var said = ""
             print("brain:", AIHub.shared.brainName)
-            s.make(a[1])
+            s.make(a[1], askedBy: nil)
             while s.worker != nil, s.trouble == nil, Date().timeIntervalSince(start) < 600 {
                 try? await Task.sleep(for: .milliseconds(100))
                 if s.saying != said { said = s.saying; print(String(format: "%6.1f", Date().timeIntervalSince(start)), said) }
@@ -225,6 +225,7 @@ enum Lab {
             while i < a.count {
                 let name = a[i]; i += 1
                 if name == "undo" { s.undo(); try? await Task.sleep(for: .seconds(1.5)); print("undo"); now(); continue }
+                if name == "pause" { try? await Task.sleep(for: .seconds(2)); continue }
                 if name == "posted" { print("posted: «\(s.film?.plan.posted ?? "")»"); continue }
                 guard i < a.count, let tool = (StudioTools.forAgents + StudioTools.starting).first(where: { $0.name == name }), let input = try? JSONDecoder().decode(JSONValue.self, from: Data(a[i].utf8)) else { print("no such tool or bad input:", name); continue }
                 let t0 = Date(), out = await tool.run(input, caller)

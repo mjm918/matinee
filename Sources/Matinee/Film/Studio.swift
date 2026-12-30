@@ -67,6 +67,11 @@ import OSLog
     @ObservationIgnored private(set) var stage: (any Stage)?
     @ObservationIgnored private var recorder: Recorder?
     @ObservationIgnored private var source = ""
+    /// Who wanted the film that Matinee's own agent is making. Nil: the user.
+    @ObservationIgnored private var askedBy: ToolCaller?
+    /// Apps the user picked themself for this film, and whether that is what the film began with.
+    @ObservationIgnored private var handed: Set<String> = []
+    @ObservationIgnored private var byUser = false
     @ObservationIgnored private var folder = Store.films
     @ObservationIgnored private var id = ""
     @ObservationIgnored private var icon: CGImage?
@@ -143,19 +148,24 @@ import OSLog
     private func mayFilm(_ url: URL, byHand: Bool) async throws {
         let id = Bundle(url: url)?.bundleIdentifier ?? url.path, title = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
         if PrivateApps.never(id) || id == AppInfo.bundleID { throw StageError("Matinee does not film \(title): it holds private things.") }
-        if byHand || url.path == source { return }
+        if byHand { handed.insert(url.path); return }
+        // Matinee's own agent may go back to what the user picked for this very film. An agent from outside asks, or is told no.
+        if handed.contains(url.path), worker == .assistant, askedBy == nil { return }
         if PrivateApps.onlyByHand(id) { throw StageError("Matinee films \(title) only when the user picks it themself: other people's messages, or commands for this Mac, are in it.") }
         if PrivateApps.isBrowser(url) {
             // The user is signed in to all kinds of things there, so this yes is for one film only.
             if granted.contains(id) { return }
             let mine = run
-            guard await Gate.shared.ask("\((worker ?? .assistant).asker) wants to film \(title)", "\(title) is a web browser. Your tabs and the pages you are signed in to can end up in the film. It cannot pay, send or delete. This yes is for this film only.", patience: 90) else { throw StageError("The user did not allow that. To film one page, use open_link with where: browser.") }
+            guard await Gate.shared.ask("\(asker) wants to film \(title)", "\(title) is a web browser. Your tabs and the pages you are signed in to can end up in the film. It cannot pay, send or delete. This yes is for this film only.", patience: 90) else { throw StageError("The user did not allow that. To film one page, use open_link with where: browser.") }
             guard mine == run else { throw CancellationError() }
             granted.insert(id)
             return
         }
-        try await yes(for: id, "\((worker ?? .assistant).asker) wants to film \(title)", "It will see what is in the app and press things in it. It cannot pay, send or delete. Matinee asks this once for each app.")
+        try await yes(for: id, "\(asker) wants to film \(title)", "It will see what is in the app and press things in it. It cannot pay, send or delete. Matinee asks this once for each app.")
     }
+
+    /// Who is named in a question to the user: the agent that wanted the film, also when Matinee's own agent makes it.
+    private var asker: String { (worker == .assistant ? askedBy ?? .assistant : worker ?? .assistant).asker }
 
     /// Browsers the user let an agent film, until this film is done.
     @ObservationIgnored private var granted: Set<String> = []
@@ -169,8 +179,8 @@ import OSLog
         if !store.settings.allowed.contains(id) { store.settings.allowed.append(id) }
     }
 
-    /// The user presses Make a Film.
-    func make(_ text: String, wishes: String = "") {
+    /// The user presses Make a Film (`askedBy` is nil), or an agent from outside has Matinee make one. What an agent names is not picked by the user.
+    func make(_ text: String, wishes: String = "", askedBy caller: ToolCaller?) {
         trouble = nil
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines), wishes = wishes
         // "linear.app show the board": the words behind an address say what the film should be like.
@@ -179,10 +189,11 @@ import OSLog
             let from = try Self.source(text)
             if case .app = from, !Permission.all { needsPermission = true; return }
             begin(by: .assistant)
+            askedBy = caller
             let mine = run
             job = Task { [weak self] in
                 do {
-                    try await self?.open(from, byHand: true)
+                    try await self?.open(from, byHand: caller == nil)
                     try await FilmAgent.make(wishes: wishes)
                 } catch is CancellationError {} catch { self?.fail(error, mine) }
             }
@@ -216,10 +227,14 @@ import OSLog
         plan = FilmPlan(name: "", line: "", opening: [], post: "", takes: [], width: 1200, height: 750, corner: 14)
         looks = []; past = []; film = nil; scene = nil; reel = nil
         name = ""; line = ""; cards = []; savedFiles = []; shape = .wide; filmed = false; icon = nil; tint = nil; colour = nil
-        tune?.cancel(); tune = nil; quiet = false; granted = []
+        tune?.cancel(); tune = nil; quiet = false
+        forgetConsent()
         saying = "Opening"
         player.unload(); playing = false
     }
+
+    /// A yes, and what the user picked by hand, hold for one film. The next one begins with none.
+    private func forgetConsent() { granted = []; handed = []; byUser = false; askedBy = nil; source = "" }
 
     private func clear() {
         live = nil; opening = nil
@@ -256,6 +271,7 @@ import OSLog
         tune?.cancel(); tune = nil
         player.unload(); playing = false
         film = nil; scene = nil; reel = nil; worker = nil; id = ""
+        forgetConsent()
         phase = .start
     }
 
@@ -263,7 +279,7 @@ import OSLog
         switch from {
         case .link(let url) where browser:
             guard let app = AppStage.defaultBrowser() else { throw StageError("There is no web browser on this Mac.") }
-            if !byHand { try await yes(for: "browser", "\((worker ?? .assistant).asker) wants to open a page in your browser", "You are signed in there, so your own things can be in the picture. It cannot pay, send or delete. Matinee asks this once.") }
+            if !byHand { try await yes(for: "browser", "\(asker) wants to open a page in your browser", "You are signed in there, so your own things can be in the picture. It cannot pay, send or delete. Matinee asks this once.") }
             let s = AppStage(app: app, link: url)
             try await s.open(beside: window)
             return s
@@ -306,6 +322,7 @@ import OSLog
         live?.renew(page: next.page); live?.recorder = camera; live?.corner = next.corner
         if plan.takes.isEmpty {
             switch from { case .link(let u): source = u.absoluteString; case .app(let u): source = u.path }
+            byUser = byHand
             plan.width = next.page.width; plan.height = next.page.height; plan.corner = next.corner
             name = next.name; line = next.line
             plan.name = name; plan.line = line
@@ -363,19 +380,20 @@ import OSLog
     // MARK: Hands
 
     private func refuse(_ action: AgentAction, _ thing: ElementFacts) throws {
+        if (stage as? AppStage)?.runsCommands == true, !thing.takesText, RiskRules.runs(thing.name) { throw StageError("Not done: “\(thing.name)”. This can run a command on this Mac. That is never done while filming.") }
         switch RiskRules.assess(action, on: thing) {
         case .none: return
         case .userOnly(let why): throw StageError("Not done. \(why)")
         case .needsUser(let why):
             // A maker's own test server is theirs to send and post on. Money and deleting stay out of it even there.
-            if let web = stage as? WebStage, AIAddress.isThisMac(web.start.absoluteString), why.hasPrefix("This sends or posts") || why.hasPrefix("This changes an account") { return }
+            if let web = stage as? WebStage, web.isOnThisMac, why.hasPrefix("This sends or posts") || why.hasPrefix("This changes an account") { return }
             throw StageError("Not done: “\(thing.name)”. \(why) That is never done while filming. Pick another step.")
         }
     }
 
     /// What a press at this place would really hit is judged too, not only what was meant: something may have opened on top.
     private func judge(_ p: CGPoint, meant thing: Thing? = nil) async throws {
-        guard let under = await stage?.at(p, meant: thing?.ref) else { return }
+        guard let under = try await stage?.at(p, meant: thing?.ref) else { return }
         if let thing, !under.same { throw StageError("Something else lies on top of “\(thing.name)” now\(under.facts.name.isEmpty ? "" : ": “\(under.facts.name.prefix(60))”"). Use look_around.") }
         if under.facts.showsAnotherPage { throw StageError("Not done: that part of the page belongs to another site, and Matinee cannot see what a press does there.") }
         try refuse(.click, under.facts)
@@ -386,7 +404,7 @@ import OSLog
         guard let stage else { return }
         let holder = await stage.holder(), writes = holder?.takesText ?? false, plain = k.flags.intersection([.command, .control, .option]).isEmpty
         switch k.text {
-        case "\r": try refuse(.pressEnter, holder ?? ElementFacts())
+        case _ where RiskRules.isEnter(k.text, control: k.flags.contains(.control)): try refuse(.pressEnter, holder ?? ElementFacts())
         case " " where !writes: try refuse(.pressSpace, holder ?? ElementFacts())
         case "\u{7F}" where !writes: throw StageError("Not done. With no text field in use this key could delete something.")
         case "\t", "\u{1B}": break
@@ -551,6 +569,7 @@ import OSLog
         try await turn(run)
         guard let stage else { throw StageError("Nothing is open. Use film_start first.") }
         guard !text.isEmpty, text.count <= 400 else { throw StageError("Type 1 to 400 letters.") }
+        guard RiskRules.isPlainText(text) else { throw StageError("Only letters and new lines can be typed. For Tab, Escape and the like use press_keys.") }
         let mine = run, before = seen, sends = enter || text.contains(where: \.isNewline)
         guard ref != nil || !clear else { throw StageError("To clear a field, say which one with ref.") }
         var box: Box?, at = clock(), label = ""
@@ -883,8 +902,8 @@ import OSLog
         guard let film else { throw StageError("Nothing is open. Use film_start first.") }
         goOn(film)
         guard let link = film.kind == .app ? URL(fileURLWithPath: film.source) : URL(string: film.source) else { throw StageError("The address of this film is not known any more.") }
-        // The user has filmed it before.
-        try await open(film.kind == .app ? .app(link) : .link(link), browser: film.kind == .browser, byHand: true)
+        // No question only when the user picked this app themself and Matinee's own agent goes on for them. Earlier yeses count as always.
+        try await open(film.kind == .app ? .app(link) : .link(link), browser: film.kind == .browser, byHand: film.kind == .app && film.picked == true && worker == .assistant)
         filmed = true
     }
 
@@ -949,7 +968,7 @@ import OSLog
         let all = [mine_] + looks.dropLast().reversed() + Look.builtIn.filter { b in !looks.contains { $0.id == b.id } }
         if let film { plan.short = film.plan.short; plan.words = film.plan.words }
         let kind = film?.kind ?? stage?.kind ?? .site
-        let next = SavedFilm(id: id, made: film?.made ?? Date(), source: source, kind: kind, plan: plan, looks: all, look: live?.program.look.id ?? film?.look ?? mine_.id, tint: tint?.hex)
+        let next = SavedFilm(id: id, made: film?.made ?? Date(), source: source, kind: kind, plan: plan, looks: all, look: live?.program.look.id ?? film?.look ?? mine_.id, tint: tint?.hex, picked: film == nil ? byUser : film?.picked)
         if let icon { try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true); Lab.save(icon, next.iconFile.path) }
         // On the disk first: whatever happens next, the takes are not lost.
         store.put(next)
@@ -1045,7 +1064,7 @@ import OSLog
     /// "Change anything, in your own words."
     func wish(_ text: String) {
         guard phase == .film, worker == nil else { return }
-        worker = .assistant
+        worker = .assistant; askedBy = nil
         say("Thinking about it")
         let mine = run
         job = Task { [weak self] in

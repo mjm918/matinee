@@ -38,7 +38,7 @@ struct MacApp: Identifiable, Equatable {
     var app: MacApp?
     var source: String { app?.url.path ?? text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    func go() { if source.isEmpty { WindowState.shared.ask += 1 } else { Studio.shared.make(source) } }
+    func go() { if source.isEmpty { WindowState.shared.ask += 1 } else { Studio.shared.make(source, askedBy: nil) } }
     func pick(_ a: MacApp) { app = a; text = ""; Studio.shared.trouble = nil; WindowState.shared.ask += 1 }
 }
 

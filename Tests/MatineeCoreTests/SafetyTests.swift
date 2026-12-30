@@ -55,6 +55,27 @@ import Testing
         #expect(enter("Search", [("Buy now", Box(x: 810, y: 100, w: 60, h: 40))]) != .none)
     }
 
+    @Test func enterInDisguiseIsEnter() {
+        for k in ["m", "M", "j", "o", "c"] { #expect(RiskRules.isEnter(k, control: true), "control \(k)"); #expect(!RiskRules.isEnter(k, control: false), "\(k)") }
+        #expect(RiskRules.isEnter("\r", control: false))
+        #expect(!RiskRules.isEnter("a", control: true))
+    }
+
+    @Test func nothingRunsInATerminal() {
+        for k in ["m", "j", "o", "c", "d", "r", "x", "z", "v", "y", "\\", "["] { #expect(RiskRules.runs(key: k, control: true, command: false), "control \(k)") }
+        for k in ["v", "r", "V"] { #expect(RiskRules.runs(key: k, control: false, command: true), "command \(k)") }
+        #expect(RiskRules.runs(key: "\r", control: false, command: false))
+        for k in ["a", "e", "l"] { #expect(!RiskRules.runs(key: k, control: true, command: false), "control \(k)") }
+        for k in ["t", "k", "n", "+"] { #expect(!RiskRules.runs(key: k, control: false, command: true), "command \(k)") }
+        for name in ["Run", "Run Script", "Play", "Ausführen", "Paste"] { #expect(RiskRules.runs(name), "\(name)") }
+        for name in ["New Tab", "Bigger", "Prune", "Runner settings"] { #expect(!RiskRules.runs(name), "\(name)") }
+    }
+
+    @Test func keysAreNotTypedAsLetters() {
+        for t in ["Hello, world", "Zwei\nZeilen", "a\r\nb", "日本語 👩‍👩‍👧 café", "10 €"] { #expect(RiskRules.isPlainText(t), "\(t.debugDescription)") }
+        for t in ["ls\u{4}", "a\tb", "\u{1B}[A", "x\u{3}", "x\u{F}", "\u{F728}", "a\u{7F}"] { #expect(!RiskRules.isPlainText(t), "\(t.debugDescription)") }
+    }
+
     @Test func privateApps() {
         for id in ["com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop", "com.apple.Passwords", "com.apple.systempreferences"] { #expect(PrivateApps.never(id), "\(id)") }
         for id in ["dev.warp.Warp-Stable", "com.googlecode.iterm2", "com.apple.Terminal", "com.apple.ScriptEditor2", "com.microsoft.teams2", "net.whatsapp.WhatsApp", "com.apple.Notes"] { #expect(PrivateApps.onlyByHand(id), "\(id)") }

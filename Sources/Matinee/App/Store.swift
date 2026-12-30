@@ -83,6 +83,8 @@ struct SavedFilm: Codable, Identifiable {
     var tint: String?
     /// The folder in Movies its files are in.
     var place: String?
+    /// The user picked the website or app themself. Not known for films made before this was kept: then it counts as no.
+    var picked: Bool?
 
     var folder: URL { Store.films.appendingPathComponent(id) }
     var poster: URL { folder.appendingPathComponent("poster.png") }

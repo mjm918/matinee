@@ -25,6 +25,10 @@ final class HiddenWindow: NSWindow {
     private let world = WKContentWorld.world(name: "matinee")
     private var loads: [CheckedContinuation<Void, Error>] = []
     private var loading = false
+    /// The address of the page that is really there. While another one is on its way, `view.url` names that one already.
+    private var shown: URL?
+    /// The page is on this Mac: a maker's own test server. It counts where the page is now, not only where the film began.
+    var isOnThisMac: Bool { [start, shown, view.url].allSatisfy { $0.map { AIAddress.isThisMac($0.absoluteString) } ?? false } }
     /// Said to the agent with its next step: a link led away, a file was offered…
     private(set) var note: String?
     private var foundIcon: CGImage?
@@ -201,9 +205,10 @@ final class HiddenWindow: NSWindow {
     func jump(to ref: String) async { await script("M.jump(r)", ["r": ref]) }
     /// What has the keyboard.
     func holder() async -> ElementFacts? { let j = await script("return M.holds()"); return j == .null ? nil : ElementFacts(json: j) }
-    func at(_ p: CGPoint, meant ref: String?) async -> (facts: ElementFacts, same: Bool)? {
-        let j = await script("return M.at(x, y, r)", ["x": p.x, "y": p.y, "r": ref ?? ""])
-        guard j != .null, let f = j["facts"] else { return nil }
+    func at(_ p: CGPoint, meant ref: String?) async throws -> (facts: ElementFacts, same: Bool)? {
+        let j = await script("return M.at(x, y, r) || 0", ["x": p.x, "y": p.y, "r": ref ?? ""])
+        guard j != .null else { throw StageError("The page cannot be read right now, so nothing is pressed. Use look_around.") }
+        guard let f = j["facts"] else { return nil }
         return (ElementFacts(json: f), j["same"]?.boolValue ?? false)
     }
     func risk(of key: Keys.Stroke) -> Risk { .none }
@@ -249,7 +254,12 @@ final class HiddenWindow: NSWindow {
                                   context: nil, eventNumber: 0, clickCount: clicks, pressure: type == .leftMouseDown || type == .leftMouseDragged ? 1 : 0)
     }
 
-    func hover(at p: CGPoint) { if let e = event(.mouseMoved, p) { view.mouseMoved(with: e) } }
+    func hover(at p: CGPoint) {
+        guard let e = event(.mouseMoved, p) else { return }
+        // The page hears of a moving pointer from whoever watches the view for it, not from the view itself.
+        let move = #selector(NSResponder.mouseMoved(with:)), watchers = view.trackingAreas.compactMap { $0.owner as? NSObject }.filter { $0 !== view && $0.responds(to: move) }
+        if let one = watchers.first { one.perform(move, with: e) } else { view.mouseMoved(with: e) }
+    }
 
     func press(_ thing: Thing, at p: CGPoint) async throws {
         window.makeFirstResponder(view)
@@ -336,6 +346,7 @@ final class HiddenWindow: NSWindow {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { loading = true; failed = nil }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { shown = webView.url }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { loading = false }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { end(error) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { end(error) }

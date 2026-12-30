@@ -23,7 +23,7 @@ import SwiftUI
         guard let u = urls.first else { return }
         MainWindow.show()
         guard studio.worker == nil else { return studio.show("One film at a time. This one is not done yet.") }
-        studio.make(u.isFileURL ? u.path : u.absoluteString)
+        studio.make(u.isFileURL ? u.path : u.absoluteString, askedBy: nil)
     }
 
     func applicationShouldTerminate(_ a: NSApplication) -> NSApplication.TerminateReply {

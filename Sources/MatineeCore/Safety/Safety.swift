@@ -187,6 +187,29 @@ public enum RiskRules {
         }.map(\.name).prefix(12).joined(separator: " | ")
     }
 
+    /// Whether a key does what Enter does. Control with M, J, O or C is Enter too, in terminals and in every text field of the Mac.
+    public static func isEnter(_ key: String, control: Bool) -> Bool {
+        key == "\r" || key == "\n" || key == "\u{3}" || (control && ["m", "j", "o", "c"].contains(key.lowercased()))
+    }
+
+    /// Letters a person types. Keys in disguise (Control-D, Escape, Tab, arrows) are none: they would get past the rules for keys.
+    /// A new line is fine, it is judged as Enter.
+    public static func isPlainText(_ text: String) -> Bool {
+        text.allSatisfy { c in c.isNewline || c.unicodeScalars.allSatisfy { $0.properties.generalCategory != .control && !(0xF700...0xF8FF).contains($0.value) } }
+    }
+
+    static let running = ["run", "execute", "play", "start", "launch", "paste", "step", "resume", "ausfuhren", "starten", "einsetzen", "executer", "lancer", "coller", "ejecutar", "pegar", "executar", "colar", "esegui", "incolla", "uitvoeren", "plakken", "jalankan", "tampal", "tempel"]
+
+    /// Terminals and script tools: a button or menu that runs what was written there, or puts in what was copied somewhere else.
+    public static func runs(_ label: String) -> Bool { matches(label, running) != nil }
+
+    /// The same for keys. With Control only what moves in the line or clears the screen is let through: the rest can run, stop or end something.
+    public static func runs(key: String, control: Bool, command: Bool) -> Bool {
+        if isEnter(key, control: control) { return true }
+        if control { return !["a", "e", "f", "b", "l", "u", "k"].contains(key.lowercased()) }
+        return command && ["v", "r"].contains(key.lowercased())
+    }
+
     /// The name of a menu item that has a key of its own.
     public static func menu(_ name: String) -> Risk { reason(for: name).map { .needsUser($0) } ?? .none }
 

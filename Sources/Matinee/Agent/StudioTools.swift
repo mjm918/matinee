@@ -167,7 +167,7 @@ import MatineeCore
              ["what": text("A web address or an app's name."), "wishes": text("What the film should be like or show, if you know.")], required: ["what"], starts: true) { i, caller in
             // An agent may drop the film it is making itself. Somebody else's goes on.
             if studio.phase == .work, studio.worker != caller { return .error("A film is being made right now. film_status says how far it is.") }
-            studio.make(i["what"]?.stringValue ?? "", wishes: i["wishes"]?.stringValue ?? "")
+            studio.make(i["what"]?.stringValue ?? "", wishes: i["wishes"]?.stringValue ?? "", askedBy: caller)
             if let t = studio.trouble { return .error(t) }
             if studio.needsPermission { return .error("macOS has to allow Matinee to see and use other apps first. Matinee has asked the user.") }
             return ToolOutput("Matinee is at work. The user can watch it in its window. Ask film_status in half a minute.")

@@ -39,7 +39,7 @@ import SwiftUI
                 s.open(f)
                 while s.phase != .film { await wait(0.05) }
             } else {
-                s.make(a[1])
+                s.make(a[1], askedBy: nil)
                 var asked = false, filmed = 0, looked = false
                 while s.worker != nil, s.trouble == nil {
                     await wait(0.1)
@@ -122,7 +122,7 @@ import SwiftUI
                 s.leave(); await wait(0.9)
             }
             if on("work"), let address {
-                s.make(address)
+                s.make(address, askedBy: nil)
                 var asked = false, filmed = 0, n = 0
                 while s.worker != nil, s.trouble == nil, n < 700 {
                     await wait(0.1); n += 1

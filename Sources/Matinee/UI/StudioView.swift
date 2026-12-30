@@ -190,7 +190,7 @@ struct StudioView: View {
         }
         if u.isFileURL, u.pathExtension != "app" { studio.show(studio.phase == .film ? "Drop a song, an app or a link." : "Drop an app or a link."); return false }
         Maker.shared.app = nil; Maker.shared.text = u.isFileURL ? "" : u.absoluteString
-        studio.make(u.isFileURL ? u.path : u.absoluteString)
+        studio.make(u.isFileURL ? u.path : u.absoluteString, askedBy: nil)
         return true
     }
 }
