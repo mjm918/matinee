@@ -55,6 +55,11 @@ struct Settings: Codable, Equatable {
     var signedIn: [String] = []
     /// Apps the user said yes to when an agent named them, and "browser".
     var allowed: [String] = []
+    /// New versions are fetched in the background and go in place when Matinee quits.
+    var autoUpdate = true
+    var updateChecked: Date?
+    /// Why the last new version could not be put in place.
+    var updateTrouble: String?
 
     init() {}
     init(from d: any Decoder) throws {
@@ -66,6 +71,9 @@ struct Settings: Codable, Equatable {
         music = (try? c.decode(Bool.self, forKey: .music)) ?? true
         allowed = (try? c.decode([String].self, forKey: .allowed)) ?? []
         signedIn = (try? c.decode([String].self, forKey: .signedIn)) ?? []
+        autoUpdate = (try? c.decode(Bool.self, forKey: .autoUpdate)) ?? true
+        updateChecked = try? c.decode(Date.self, forKey: .updateChecked)
+        updateTrouble = try? c.decode(String.self, forKey: .updateTrouble)
     }
 }
 

@@ -12,18 +12,20 @@ import SwiftUI
         AgentSetupModel.shared.refreshGuides()
         MusicDesk.shared.sweep()
         MainWindow.show()
+        Updater.shared.start()
     }
 
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool { MainWindow.show(); return true }
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { false }
     func applicationSupportsSecureRestorableState(_ a: NSApplication) -> Bool { true }
 
-    /// An app or a link dropped on the icon in the Dock.
+    /// An app dropped on the icon in the Dock. Any program can ask for this too, so it only goes into the box: the user starts the film.
     func application(_ a: NSApplication, open urls: [URL]) {
         guard let u = urls.first else { return }
         MainWindow.show()
         guard studio.worker == nil else { return studio.show("One film at a time. This one is not done yet.") }
-        studio.make(u.isFileURL ? u.path : u.absoluteString, askedBy: nil)
+        guard studio.mayLeave() else { return }
+        Maker.shared.place(u)
     }
 
     func applicationShouldTerminate(_ a: NSApplication) -> NSApplication.TerminateReply {
@@ -35,7 +37,7 @@ import SwiftUI
         return q.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
     }
 
-    func applicationWillTerminate(_ n: Notification) { if studio.phase == .work { studio.leave() }; Door.shared.server.stop() }
+    func applicationWillTerminate(_ n: Notification) { if studio.phase == .work { studio.leave() }; Door.shared.server.stop(); Updater.shared.finish() }
 
     // MARK: The menu
 
@@ -50,7 +52,7 @@ import SwiftUI
         let main = NSMenu()
         func add(_ title: String, _ items: [NSMenuItem]) -> NSMenu { let m = NSMenu(title: title); items.forEach(m.addItem); let i = NSMenuItem(); i.submenu = m; main.addItem(i); return m }
         let line = { NSMenuItem.separator() }
-        _ = add("Matinee", [item("About Matinee", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), symbol: "info.circle"), line(), item("Settings…", #selector(settings), ",", symbol: "gearshape.fill", to: self), line(),
+        _ = add("Matinee", [item("About Matinee", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), symbol: "info.circle"), item("Check for Updates…", #selector(updates), symbol: "arrow.down.circle.fill", to: self), line(), item("Settings…", #selector(settings), ",", symbol: "gearshape.fill", to: self), line(),
                             item("Hide Matinee", #selector(NSApplication.hide(_:)), "h"), item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]), item("Show All", #selector(NSApplication.unhideAllApplications(_:))), line(), item("Quit Matinee", #selector(NSApplication.terminate(_:)), "q")])
         _ = add("File", [item("New Film", #selector(newFilm), "n", symbol: "plus", to: self), item("Film an App…", #selector(filmApp), "o", symbol: "square.grid.2x2.fill", to: self), line(), item("Share…", #selector(share), "s", symbol: "square.and.arrow.up.fill", to: self), item("Save All Three", #selector(saveAll), "s", [.command, .shift], symbol: "square.and.arrow.down.fill", to: self), line(), item("Close", #selector(NSWindow.performClose(_:)), "w")])
         _ = add("Edit", [item("Undo", #selector(undoFilm), "z", symbol: "arrow.uturn.backward", to: self), line(), item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"), item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
@@ -75,11 +77,18 @@ import SwiftUI
         case #selector(saveAll): return film && studio.saving == nil
         case #selector(undoFilm): return NSApp.keyWindow?.firstResponder is NSText || studio.canUndo
         case #selector(filmApp): return studio.worker == nil
+        case #selector(updates): i.title = Updater.shared.menuTitle; return true
         default: return true
         }
     }
 
     @objc private func settings() { SettingsWindow.open() }
+    /// The page shows what is found. With a new version ready, this is the restart.
+    @objc private func updates() {
+        if case .ready = Updater.shared.phase { return Updater.shared.restart() }
+        SettingsWindow.open(.updates)
+        Task { await Updater.shared.check() }
+    }
     @objc private func showMain() { MainWindow.show() }
     @objc private func newFilm() {
         MainWindow.show()

@@ -1,0 +1,85 @@
+# A pushed tag like v0.2.0 makes a release: tests, build, signature, Apple's check, then the public releases page
+# (mjm918/matinee-releases), where people download Matinee and where every Matinee looks for updates.
+# How to: scripts/release.sh. Once before the first one: scripts/setup-release.sh.
+#
+# Run by hand (Actions › Release › Run workflow) it publishes nothing and keeps the files here for a week.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the build number counts the commits
+
+      - name: Newest Xcode
+        run: |
+          sudo xcode-select -s "$(find /Applications -maxdepth 1 -name 'Xcode_*.app' | sort -V | tail -n 1)"
+          xcodebuild -version
+
+      - name: Tests
+        run: swift test
+
+      # From here on the keys are in reach, so no test runs after this.
+      - name: Certificate
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then echo "::error::The certificate is not set. Run scripts/setup-release.sh once."; exit 1; fi
+            echo "::warning::The certificate is not set, so this only shows that Matinee builds."
+            echo "MODE=--trial" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/matinee.keychain-db" lock="$(openssl rand -hex 24)"
+          security create-keychain -p "$lock" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$lock" "$keychain"
+          base64 --decode <<< "$CERTIFICATE" > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign || { echo "::error::The password does not open the certificate."; exit 1; }
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$lock" "$keychain" > /dev/null
+          # Apple's certificates in between, so that the signature leads to Apple.
+          for ca in DeveloperIDCA DeveloperIDG2CA; do
+            curl -fsSL --retry 3 "https://www.apple.com/certificateauthority/$ca.cer" -o "$RUNNER_TEMP/$ca.cer"
+            security import "$RUNNER_TEMP/$ca.cer" -k "$keychain" > /dev/null || true
+          done
+          # codesign only finds what is in the list of keychains.
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          echo "MATINEE_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Build, sign, let Apple check, publish
+        env:
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}" MODE=--publish; else version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"; fi
+          scripts/release.sh "$version" ${MODE:+"$MODE"}
+
+      - name: Keep the files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Matinee
+          path: dist/
+          retention-days: 7
+
+      - name: Take the certificate away
+        if: always()
+        run: if [ -n "${MATINEE_KEYCHAIN:-}" ]; then security delete-keychain "$MATINEE_KEYCHAIN"; fi

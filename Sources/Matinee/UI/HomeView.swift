@@ -40,6 +40,12 @@ struct MacApp: Identifiable, Equatable {
 
     func go() { if source.isEmpty { WindowState.shared.ask += 1 } else { Studio.shared.make(source, askedBy: nil) } }
     func pick(_ a: MacApp) { app = a; text = ""; Studio.shared.trouble = nil; WindowState.shared.ask += 1 }
+    /// Puts an app or a link in the bar, back on the start page.
+    func place(_ u: URL) {
+        if Studio.shared.phase != .start { Studio.shared.leave() }
+        if u.isFileURL { return pick(MacApp(url: u, name: FileManager.default.displayName(atPath: u.path).replacingOccurrences(of: ".app", with: ""), changed: .now)) }
+        app = nil; text = u.absoluteString; Studio.shared.trouble = nil; WindowState.shared.ask += 1
+    }
 }
 
 /// Picks an app that is not in the usual folder.
@@ -51,8 +57,7 @@ struct MacApp: Identifiable, Equatable {
         p.allowedContentTypes = [.application]
         p.prompt = "Choose"; p.message = "Which app should the film be about?"
         guard p.runModal() == .OK, let u = p.url else { return }
-        if Studio.shared.phase != .start { Studio.shared.leave() }
-        Maker.shared.pick(MacApp(url: u, name: FileManager.default.displayName(atPath: u.path).replacingOccurrences(of: ".app", with: ""), changed: .now))
+        Maker.shared.place(u)
     }
 }
 

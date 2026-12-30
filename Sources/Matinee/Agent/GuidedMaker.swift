@@ -109,7 +109,7 @@ import MatineeCore
 
     /// The small model's answer, or nil when it fails or takes too long. The film goes on without it then.
     private static func ask<T: Generable & Sendable>(_ who: String, _ what: String, _ kind: T.Type, exact: Bool = false) async throws -> T? {
-        let work = Task { try await session(who).respond(to: what, generating: kind, options: exact ? GenerationOptions(samplingMode: .greedy) : GenerationOptions()).content }
+        let work = Task { try await session(who).respond(to: what, generating: kind, options: exact ? .exact : GenerationOptions()).content }
         let clock = Task { try await Task.sleep(for: .seconds(28)); work.cancel() }
         defer { clock.cancel() }
         let answer = await withTaskCancellationHandler { try? await work.value } onCancel: { work.cancel() }
@@ -348,5 +348,16 @@ import MatineeCore
         default: return false
         }
         return true
+    }
+}
+
+private extension GenerationOptions {
+    /// The same answer every time. Xcode 27 has a new name for it, and GitHub builds the releases with Xcode 26.
+    static var exact: GenerationOptions {
+        #if compiler(>=6.4)
+        GenerationOptions(samplingMode: .greedy)
+        #else
+        GenerationOptions(sampling: .greedy)
+        #endif
     }
 }

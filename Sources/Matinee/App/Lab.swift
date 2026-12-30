@@ -379,6 +379,7 @@ enum Lab {
         if a.first == "ui", a.count >= 3 { return ui(a) }
         if a.first == "window", a.count >= 3 { return window(a) }
         if a.first == "wish", a.count >= 3 { return wish(a) }
+        if a.first == "update", a.count >= 2 { return update(a) }
         if a.first == "songs" { return songs(a) }
         if a.first == "hands", a.count >= 3 { return hands(a) }
         if a.first == "tools", a.count >= 3 { return tools(a) }

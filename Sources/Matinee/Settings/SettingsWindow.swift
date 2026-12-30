@@ -5,17 +5,17 @@ import SwiftUI
 /// Settings, laid out like the Mac's own: the pages at the side, and every change counts at once.
 @MainActor enum SettingsWindow {
     enum Page: Int, CaseIterable, Identifiable {
-        case ai, agents, films, privacy
+        case ai, agents, films, privacy, updates
         var id: Int { rawValue }
-        var title: String { ["AI", "Agents", "Films", "Privacy"][rawValue] }
-        var symbol: String { ["sparkles", "terminal.fill", "film.fill", "hand.raised.fill"][rawValue] }
+        var title: String { ["AI", "Agents", "Films", "Privacy", "Updates"][rawValue] }
+        var symbol: String { ["sparkles", "terminal.fill", "film.fill", "hand.raised.fill", "arrow.down.circle.fill"][rawValue] }
     }
 
     @MainActor @Observable final class Place { static let shared = Place(); var page: Page? = .ai }
 
     private(set) static var window: NSWindow?
 
-    @ViewBuilder static func view(_ p: Page) -> some View { switch p { case .ai: AIPage(); case .agents: AgentsPage(); case .films: FilmsPage(); case .privacy: PrivacyPage() } }
+    @ViewBuilder static func view(_ p: Page) -> some View { switch p { case .ai: AIPage(); case .agents: AgentsPage(); case .films: FilmsPage(); case .privacy: PrivacyPage(); case .updates: UpdatesPage() } }
 
     static func open(_ page: Page = .ai) {
         Place.shared.page = page

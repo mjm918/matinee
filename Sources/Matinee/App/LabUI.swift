@@ -139,6 +139,14 @@ import SwiftUI
                 let asked = Task { await Gate.shared.ask("\(ToolCaller.outside("Claude Code")) wants to film Kea", "Kea is a web browser. Your tabs and the pages you are signed in to can end up in the film. It cannot pay, send or delete. This yes is for this film only.") }
                 await wait(0.9); shot("7-gate"); Gate.shared.answer(false); _ = await asked.value
             }
+            if only?.contains("updates") == true {
+                // With a stand-in for GitHub: found, on its way, ready, and gone wrong.
+                let u = Updater.shared
+                @MainActor func page(_ name: String) async { SettingsWindow.open(.updates); await wait(1.2); shot("8-updates-\(name)", SettingsWindow.window) }
+                await page("before")
+                Store.shared.settings.autoUpdate = false; await u.check(); await page("found")
+                if case .available(let i) = u.phase { let t = Task { await u.download(i) }; await wait(0.3); shot("8-updates-coming", SettingsWindow.window); await t.value; Store.shared.settings.autoUpdate = true; await page("ready") } else { await page("trouble") }
+            }
             if on("settings") { for p in SettingsWindow.Page.allCases { SettingsWindow.open(p); await wait(1.2); shot("8-settings-\(p)", SettingsWindow.window) } }
             exit(0)
         }
