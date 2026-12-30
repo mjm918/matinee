@@ -17,7 +17,7 @@ import Testing
     private func file(_ name: String, _ place: String) -> String { #"{"name":"\#(name)","browser_download_url":"\#(place)/\#(name)"}"# }
 
     @Test func readsARelease() throws {
-        let at = "https://github.com/mjm918/matinee-releases/releases/download/v0.2.0"
+        let at = "https://github.com/mjm918/matinee/releases/download/v0.2.0"
         let info = try ReleaseInfo.parse(answer(#""draft":false,"assets":[\#(file("SHA256SUMS", at)),\#(file("Matinee-0.2.0.dmg", at)),\#(file("Matinee-0.2.0.zip", at))]"#))
         #expect(info.version == "0.2.0")
         #expect(info.notes == "New things")

@@ -5,7 +5,7 @@
 #   SHA256SUMS
 #
 #   scripts/release.sh 0.2.0             makes the files, publishes nothing
-#   scripts/release.sh 0.2.0 --publish   and puts them on the public releases page
+#   scripts/release.sh 0.2.0 --publish   and puts them on the releases page on GitHub
 #   scripts/release.sh 0.0.0 --trial     on a Mac without the certificate: shows that everything builds, for no one to use
 #
 # GitHub runs this when a tag is pushed (.github/workflows/release.yml). When GitHub has no Mac free, run it here with --publish.
@@ -36,8 +36,7 @@ if [ "$MODE" = "--publish" ]; then
   { git fetch -q origin main && git merge-base --is-ancestor HEAD FETCH_HEAD; } || stop "What the tag names is not in main."
   [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)" = "$VERSION" ] || stop "Resources/Info.plist does not say $VERSION."
   [ -s "$NOTES" ] || stop "$NOTES is missing. Matinee shows it to people as what is new."
-  # Leaves a loose word there that belongs to nothing: the only way to know that this login may write.
-  hub api "repos/$PLACE/git/blobs" -f content=check --silent 2>/dev/null || stop "$PLACE is not there, or this login may not write to it."
+  [ "$(hub api "repos/$PLACE" --jq .private 2>/dev/null)" = "false" ] || stop "$PLACE is not public, so no Matinee could get the update."
   if hub release view "v$VERSION" -R "$PLACE" >/dev/null 2>&1; then stop "$VERSION is already out."; fi
 fi
 
@@ -104,6 +103,6 @@ done
 
 if [ "$MODE" = "--publish" ]; then
   # GitHub keeps it hidden until all files are there, so no Matinee sees half a release.
-  hub release create "v$VERSION" dist/* -R "$PLACE" --title "Matinee $VERSION" --notes-file "$NOTES"
+  hub release create "v$VERSION" dist/* -R "$PLACE" --verify-tag --title "Matinee $VERSION" --notes-file "$NOTES"
 fi
 echo "Matinee $VERSION is $([ "$MODE" = "--publish" ] && echo out || echo in dist)."

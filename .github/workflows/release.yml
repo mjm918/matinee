@@ -1,5 +1,5 @@
-# A pushed tag like v0.2.0 makes a release: tests, build, signature, Apple's check, then the public releases page
-# (mjm918/matinee-releases), where people download Matinee and where every Matinee looks for updates.
+# A pushed tag like v0.2.0 makes a release: tests, build, signature, Apple's check, then the releases page,
+# where people download Matinee and where every Matinee looks for updates.
 # How to: scripts/release.sh. Once before the first one: scripts/setup-release.sh.
 #
 # Run by hand (Actions › Release › Run workflow) it publishes nothing and keeps the files here for a week.
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # to publish; only the last step gets it
 
 concurrency:
   group: release
@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the build number counts the commits
+          persist-credentials: false
 
       - name: Newest Xcode
         run: |
@@ -70,7 +71,7 @@ jobs:
           NOTARY_KEY: ${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && secrets.APPLE_NOTARY_KEY || '' }}
           NOTARY_KEY_ID: ${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && secrets.APPLE_NOTARY_KEY_ID || '' }}
           NOTARY_ISSUER: ${{ (github.ref_type == 'tag' || github.ref == 'refs/heads/main') && secrets.APPLE_NOTARY_ISSUER || '' }}
-          GH_TOKEN: ${{ github.ref_type == 'tag' && secrets.RELEASES_TOKEN || '' }}
+          GH_TOKEN: ${{ github.ref_type == 'tag' && github.token || '' }}
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}" MODE=--publish; else version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"; fi
           scripts/release.sh "$version" ${MODE:+"$MODE"}

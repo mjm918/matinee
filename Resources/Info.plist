@@ -24,8 +24,8 @@
 	</array>
 	<key>LSApplicationCategoryType</key><string>public.app-category.video</string>
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
-	<!-- The public place on GitHub where new versions are. The code itself is private. -->
-	<key>MatineeReleases</key><string>mjm918/matinee-releases</string>
+	<!-- The place on GitHub where new versions are. -->
+	<key>MatineeReleases</key><string>mjm918/matinee</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>NSSupportsAutomaticTermination</key><false/>
