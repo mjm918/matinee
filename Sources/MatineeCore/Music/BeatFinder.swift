@@ -20,6 +20,18 @@ public final class BeatFinder: Sendable {
 
     /// Reads the whole song. Takes a moment: not for the main thread.
     public init(_ url: URL) async throws {
+        let (heard, time) = try await withTaskExecutorPreference(SlowLane.shared) { try await Self.hear(url) }
+        // Of a song that is not all there yet, only what was heard counts.
+        length = min(time, Double(heard.level.count) / Self.frames); new = heard.new; low = heard.low; level = heard.level
+        let count = 160, all = heard.top
+        var p = (0..<count).map { i -> Float in let a = i * all.count / count, b = max(a + 1, (i + 1) * all.count / count); return all[a..<min(b, all.count)].max() ?? 0 }
+        let top = max(0.001, p.max() ?? 1)
+        for i in p.indices { p[i] = min(1, p[i] / top) }
+        peaks = p
+        loud = Double(Self.part(heard.level, 0.8))
+    }
+
+    private static func hear(_ url: URL) async throws -> (Ear, Double) {
         let file = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let track: AVAssetTrack, time: Double
         do {
@@ -48,14 +60,7 @@ public final class BeatFinder: Sendable {
         }
         if reader.status == .failed { throw SongError("This file cannot be played.") }
         guard heard.level.count > 200 else { throw SongError("This song is too short.") }
-        // Of a song that is not all there yet, only what was heard counts.
-        length = min(time, Double(heard.level.count) / Self.frames); new = heard.new; low = heard.low; level = heard.level
-        let count = 160, all = heard.top
-        var p = (0..<count).map { i -> Float in let a = i * all.count / count, b = max(a + 1, (i + 1) * all.count / count); return all[a..<min(b, all.count)].max() ?? 0 }
-        let top = max(0.001, p.max() ?? 1)
-        for i in p.indices { p[i] = min(1, p[i] / top) }
-        peaks = p
-        loud = Double(Self.part(heard.level, 0.8))
+        return (heard, time)
     }
 
     /// How loud it is played so that every song sounds about as loud. Never louder than it is.

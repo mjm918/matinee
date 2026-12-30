@@ -194,7 +194,7 @@ enum Exporter {
 
     @MainActor static func write(_ scene: Scene, reel: Reel, shape: Shape, quality: Quality, to url: URL, progress: @escaping @MainActor @Sendable (Double) -> Void) async throws {
         let job = Job(film: scene.film, look: scene.program.look, icon: scene.icon, tint: scene.tint, asset: reel.composition.copy() as? AVAsset ?? reel.composition, mix: reel.mix?.copy() as? AVAudioMix)
-        try await Task.detached(priority: .userInitiated) { try await run(job, shape, quality, url, progress) }.value
+        try await Task.detached(executorPreference: SlowLane.shared, priority: .userInitiated) { try await run(job, shape, quality, url, progress) }.value
     }
 
     /// The film's music on its way into the file.
